@@ -441,9 +441,16 @@ class File:
         self._file_base: bytes | None = None
         self._ext = b""
         if file_name is not None:
-            # Extract just the basename to avoid directory traversal
-            basename = os.path.basename(file_name)
-            base, ext = os.path.splitext(basename)
+            # Extract just the basename to avoid directory traversal.
+            # `ntpath` decodes a bytes filename to look for the separators, so
+            # bytes that are not valid in the filesystem encoding fail here on
+            # Windows. The name comes from the client, so keep the exception
+            # contract.
+            try:
+                basename = os.path.basename(file_name)
+                base, ext = os.path.splitext(basename)
+            except ValueError:
+                raise FileError("Error parsing the file name: %r" % file_name)
             self._file_base = base
             self._ext = ext
 
@@ -548,7 +555,9 @@ class File:
             try:
                 self.logger.info("Opening file: %r", path)
                 tmp_file = open(path, "w+b")
-            except OSError:
+            except (OSError, ValueError):
+                # `fname` comes from the client `filename=` parameter. A NUL
+                # byte there makes `open()` raise `ValueError`, not `OSError`.
                 tmp_file = None
 
                 self.logger.exception("Error opening temporary file")
@@ -557,7 +566,14 @@ class File:
             # Build options array.
             # Note that on Python 3, tempfile doesn't support byte names.  We
             # encode our paths using the default filesystem encoding.
-            suffix = self._ext.decode(sys.getfilesystemencoding()) if keep_extensions else None
+            suffix: str | None = None
+            if keep_extensions:
+                # The extension is part of the client-supplied filename too.
+                try:
+                    suffix = self._ext.decode(sys.getfilesystemencoding())
+                except UnicodeDecodeError:
+                    self.logger.exception("Error decoding temporary file extension")
+                    raise FileError("Error decoding temporary file extension: %r" % self._ext)
 
             if file_dir is None:
                 dir = None
@@ -572,7 +588,7 @@ class File:
             )
             try:
                 tmp_file = cast(BufferedRandom, tempfile.NamedTemporaryFile(suffix=suffix, delete=delete_tmp, dir=dir))
-            except OSError:
+            except (OSError, ValueError):
                 self.logger.exception("Error creating named temporary file")
                 raise FileError("Error creating named temporary file")
 

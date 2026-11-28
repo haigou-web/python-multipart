@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Raise `FileError` instead of a raw `ValueError` or `UnicodeDecodeError` when the `filename=` of an upload cannot be turned into a path, for example when it contains a NUL byte or extension bytes that are not valid in the filesystem encoding [#375](https://github.com/Kludex/python-multipart/issues/375).
+
 ## 0.0.34 (2026-11-16)
 
 * Reduce multipart parser overhead by removing mark-helper closures and consuming buffered line endings [#370](https://github.com/Kludex/python-multipart/pull/370), [#373](https://github.com/Kludex/python-multipart/pull/373).

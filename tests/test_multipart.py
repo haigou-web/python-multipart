@@ -248,6 +248,37 @@ class TestFile(unittest.TestCase):
         with self.assertRaises(FileError):
             self.f.write(b"1234567890")
 
+    def test_nul_in_file_name_raises_file_error(self) -> None:
+        # `filename=` comes from the client. A NUL byte in it makes `open()`
+        # raise `ValueError`, which is not an `OSError`, so it used to escape
+        # the documented `FormParserError` contract.
+        self.c["UPLOAD_DIR"] = self.d
+        self.c["UPLOAD_KEEP_FILENAME"] = True
+        self.c["MAX_MEMORY_FILE_SIZE"] = 10
+
+        with self.assertRaises(FileError):
+            f = File(b"a\x00b.txt", config=self.c)
+            f.write(b"12345678901")
+
+    def test_nul_in_extension_raises_file_error(self) -> None:
+        self.c["UPLOAD_KEEP_EXTENSIONS"] = True
+        self.c["MAX_MEMORY_FILE_SIZE"] = 10
+
+        with self.assertRaises(FileError):
+            f = File(b"foo.tx\x00t", config=self.c)
+            f.write(b"12345678901")
+
+    def test_undecodable_extension_raises_file_error(self) -> None:
+        # Not valid in the filesystem encoding. On Windows `ntpath.basename`
+        # already fails when the `File` is created, elsewhere the decode of
+        # the suffix fails when writing; both must end up as a `FileError`.
+        self.c["UPLOAD_KEEP_EXTENSIONS"] = True
+        self.c["MAX_MEMORY_FILE_SIZE"] = 10
+
+        with self.assertRaises(FileError):
+            f = File(b"foo.\xff\xfe", config=self.c)
+            f.write(b"12345678901")
+
     # TODO: test uploading two files with the same name.
 
 
